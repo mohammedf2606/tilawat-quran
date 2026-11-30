@@ -3,7 +3,7 @@ import "@fontsource/amiri/arabic-700.css";
 import "./style.css";
 import { applyScript, basmala, loadQuran, matchesQuery, SCRIPTS, type QuranData, type Script, type Surah } from "./quran";
 import { Recognizer, type RecognizerEvent } from "./recognizer";
-import type { CorrectionAction, CorrectionIssue, CorrectionState } from "@tilawa/core";
+import type { CorrectionAction, CorrectionIssue, CorrectionState } from "./correction";
 import type { Passage, ReciteMode } from "./worker";
 import * as progress from "./progress";
 import * as plans from "./plans";
@@ -191,6 +191,12 @@ function renderHome(): void {
     h("p", { class: "hint" }, "Tap the mic and start reciting. Tilawat finds where you are, fully offline."),
     search,
     list,
+    // The recognition model is CC BY 4.0, which asks for this credit.
+    h(
+      "p",
+      { class: "credit" },
+      "Recitation recognition by Tilawa (tilawa.dev), model licensed CC BY 4.0. Trained on tlog (Tarteel) and Quranic Universal Ayahs (QUD Technologies).",
+    ),
   );
   $app.replaceChildren(...children);
   fill();
@@ -1035,8 +1041,13 @@ type IssueStatus = progress.IssueOutcome;
 const issues = new Map<string, { issue: CorrectionIssue; status: IssueStatus }>();
 const issueKey = (i: CorrectionIssue) => `${i.surah}:${i.ayah}:${i.word}:${i.kind}`;
 
-const AYAH_LEVEL = new Set<CorrectionIssue["kind"]>(["possible_skipped_ayah", "unclear_ayah"]);
+const AYAH_LEVEL = new Set<CorrectionIssue["kind"]>(["skipped_passage", "possible_skipped_ayah", "unclear_ayah"]);
 const ISSUE_TEXT: Record<CorrectionIssue["kind"], [title: string, desc: string]> = {
+  wrong_word: ["Possible wrong word", "A different word may have been recited here."],
+  omitted_word: ["Possible missed word", "A word here may have been left out."],
+  added_word: ["Possible added word", "An extra word may have been recited here."],
+  skipped_passage: ["Possibly skipped", "This part of the ayah may have been skipped."],
+  // Raised by the earlier engine; kept so saved sessions still display.
   possible_omission: ["Possible missed word", "A word here may have been left out."],
   possible_substitution: ["Possible wrong word", "A different word may have been recited here."],
   possible_vowel: ["Possible harakah mistake", "A short vowel on this word may have been changed."],

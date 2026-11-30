@@ -904,3 +904,10 @@ h2.section {
 body.listening #status {
   bottom: calc(88px + env(safe-area-inset-bottom));
 }
+
+.credit {
+  margin: 24px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}

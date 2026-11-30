@@ -1,6 +1,6 @@
 // Builds the alternative Quran scripts (QPC Hafs, IndoPak) as word lists aligned
-// to the Tilawa corpus, so word highlighting works the same in every script.
-// Usage: node scripts/fetch-scripts.mjs   (needs public/models/zipformer_quran.json)
+// to the Tilawa reference, so word highlighting works the same in every script.
+// Usage: node scripts/fetch-scripts.mjs   (needs npm run assets first)
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 
 const API = "https://api.quran.com/api/v4/verses/by_chapter";
@@ -13,7 +13,10 @@ const splitPair = (w) => {
   return parts.length === 2 && parts.every((p) => LETTER.test(p)) ? parts : [w];
 };
 
-const corpus = JSON.parse(await readFile("public/models/zipformer_quran.json", "utf8"));
+const reference = JSON.parse(await readFile("public/tilawa/v1/reference/ref-v2.json", "utf8"));
+/** Each ayah's word count in the reference: counts[surah - 1][ayah - 1]. */
+const counts = [];
+for (const a of reference.ayahs) (counts[a.s - 1] ??= [])[a.a - 1] = a.w.length;
 const out = { hafs: [], indopak: [] };
 const mismatches = [];
 
@@ -22,15 +25,15 @@ for (let surah = 1; surah <= 114; surah++) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const { verses } = await res.json();
-  const corpusAyahs = corpus.surahs[surah - 1].ayahs;
-  if (verses.length !== corpusAyahs.length) throw new Error(`surah ${surah}: ${verses.length} ayahs vs ${corpusAyahs.length}`);
+  const ayahCounts = counts[surah - 1];
+  if (verses.length !== ayahCounts.length) throw new Error(`surah ${surah}: ${verses.length} ayahs vs ${ayahCounts.length}`);
   for (const key of Object.keys(FIELDS)) out[key].push([]);
   verses.forEach((v, i) => {
     const words = v.words.filter((w) => w.char_type_name === "word");
-    const expected = corpusAyahs[i].w.length;
+    const expected = ayahCounts[i];
     for (const [key, field] of Object.entries(FIELDS)) {
       let list = words.map((w) => w[field]);
-      // Quran.com keeps a few pairs as one word (بَعۡدَ مَا, إِلۡ يَاسِينَ); the corpus splits them.
+      // Quran.com keeps a few pairs as one word (بَعۡدَ مَا, إِلۡ يَاسِينَ); the reference splits them.
       if (list.length !== expected) list = list.flatMap(splitPair);
       if (list.length !== expected) mismatches.push(`${key} ${v.verse_key}: ${list.length} vs ${expected}`);
       out[key][surah - 1].push(list);
@@ -44,4 +47,4 @@ await mkdir("public/data", { recursive: true });
 for (const key of Object.keys(FIELDS)) {
   await writeFile(`public/data/script_${key}.json`, JSON.stringify(out[key]));
 }
-console.log(mismatches.length ? `Word-count mismatches:\n${mismatches.join("\n")}` : "All ayahs align with the corpus");
+console.log(mismatches.length ? `Word-count mismatches:\n${mismatches.join("\n")}` : "All ayahs align with the reference");

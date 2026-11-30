@@ -10,17 +10,18 @@ No network is needed at any point; the text, translation and model all ship insi
 Tap the mode pill above the mic to choose:
 
 - **Follow along**: finds your place and highlights each word as you recite.
-- **Live correction**: pauses at a possible mistake (missed or wrong word, harakah
-  slip, repeated word, skipped ayah) so you can retry the ayah, dismiss it, or save
-  it for later.
+- **Live correction**: pauses at a possible mistake (a wrong, missed or added word, or
+  a skipped passage) so you can retry the ayah, dismiss it, or save it for later.
 - **Review after**: a memorisation test. The text is covered while you recite
   from memory, showing only the surah and the last ayah you've reached. When you
   stop, the text is revealed along with a list of possible mistakes.
 
-Both correction modes use Tilawa's correction engine. It flags only clear cases,
-so it misses some mistakes but rarely flags correct recitation. When you start from
-a surah page, the app holds the engine to that surah from the ayah on screen. From
-the home screen, it locks onto the first surah it recognises.
+Both correction modes use the Tilawa 1.0 engine's mistake checker. Tilawa reports it
+catching about 88–91% of memorisation mistakes in its tests, with false warnings
+still possible, so treat each one as a prompt rather than a verdict. It doesn't judge
+pronunciation or tajweed (harakat, makharij, madd). When you start from a surah page,
+the engine is held to that surah from the ayah on screen. From the home screen, it
+follows free recitation wherever you go.
 
 When you finish a surah's last ayah, in any mode, Tilawat marks the surah complete and
 stops tracking it. The mic stays on, so you can go straight on to another surah, such
@@ -74,15 +75,15 @@ builds an unsigned `.ipa` (the `tilawat-ios-unsigned` artifact) for sideloading 
 | Layer | Tech |
 | --- | --- |
 | UI, reader, recitation tracking | TypeScript + Vite (`src/`) |
-| Recognition | `@tilawa/core` Zipformer engine on `onnxruntime-web` (WASM) in a Web Worker |
+| Recognition | `@tilawa/core` 1.0 (release candidate) with the `spliced-clean@1` model, on `onnxruntime-web` (WASM) in a Web Worker. The `full` model (68 MB) runs by default; iPhones/iPads and devices under 4 GB of memory use `lite` (25 MB) |
 | Android shell | Capacitor 8, Kotlin `MainActivity` (`android/`) |
-| Quran text | Tilawa phoneme corpus (Arabic words, aligned to the model) + `public/data/quran_en.json` (Saheeh International translation) |
+| Quran text | Tilawa's Quran reference `ref-v2` (Arabic words, aligned to the model) + `public/data/quran_en.json` (Saheeh International translation) |
 
 ## Develop
 
 ```bash
 npm install
-npm run assets     # downloads the model + corpus into public/models (checksummed)
+npm run assets     # both models (checksummed), the reference and the ONNX runtime into public/tilawa/v1/
 npm run dev        # browser preview at http://localhost:5173
 ```
 
@@ -94,10 +95,11 @@ cd android && ./gradlew assembleDebug
 ```
 
 `scripts/smoke-test.mjs` runs the engine against WAV files in Node
-(`npm i --no-save onnxruntime-node` first).
+(`npm i --no-save onnxruntime-node` first), for example
+`node scripts/smoke-test.mjs --surah=112 --from=1 --to=4 take.wav` (add `--lite` for the small model).
 
 ## Licences
 
-App code is MIT. The Tilawa Zipformer model and phoneme corpus are **NPL-1.2**
-(non-commercial, share-alike) — see [NOTICE.md](NOTICE.md). Don't ship this app
-commercially without replacing them.
+App code is MIT. The Tilawa recognition models are **CC BY 4.0**, which allows
+commercial use with credit. The app shows the credit on its home screen; see
+[NOTICE.md](NOTICE.md) for the full notices.

@@ -1,5 +1,5 @@
 // Microphone capture (16 kHz mono via AudioWorklet) feeding the Tilawa worker.
-import type { CorrectionAction } from "@tilawa/core";
+import type { CorrectionAction } from "./correction";
 import type { Passage, ReciteMode, WorkerIn, WorkerOut } from "./worker";
 
 export type RecognizerEvent =
@@ -52,7 +52,9 @@ export class Recognizer {
     this.send({ type: "set_mode", mode });
     this.send({ type: "set_expected", passage });
     this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      // Tilawa: echo cancellation, noise suppression and AGC distort recitation
+      // more than they help a phoneme model.
+      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
     // Ask for a 16 kHz graph so the browser resamples; the worklet handles the fallback.
     try {
@@ -71,7 +73,8 @@ export class Recognizer {
       let sum = 0;
       for (const s of samples) sum += s * s;
       this.onEvent({ type: "level", rms: Math.sqrt(sum / samples.length) });
-      this.send({ type: "audio", samples }, [samples.buffer]);
+      // The worklet resamples to 16 kHz.
+      this.send({ type: "audio", samples, sampleRate: 16000 }, [samples.buffer]);
     };
     source.connect(node);
     // An analyser taps the mic for the on-screen waveform. Routed to the output

@@ -1,36 +1,47 @@
-// Node smoke test: feed 16 kHz mono WAVs through the Tilawa engine and print matches.
-// Usage: node scripts/smoke-test.mjs <assetsDir> <file.wav>...
-// Needs `npm i --no-save onnxruntime-node` (desktop-only, not an app dependency).
-import { readFile } from "node:fs/promises";
+// Node smoke test: run WAV files through the Tilawa engine and print where it
+// follows and which mistakes it confirms. Uses the bundled models, no network.
+// Usage: node scripts/smoke-test.mjs [--lite] [--surah=N --from=A --to=B] <file.wav>...
+// Needs `npm run assets` and `npm i --no-save onnxruntime-node` (desktop only).
+import { mkdtemp, mkdir, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import * as ort from "onnxruntime-node";
-import { createZipformerSession } from "@tilawa/core";
+import { createTilawa, readWav } from "@tilawa/core/node";
 
-const [assetsDir, ...wavs] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
+const tier = args.includes("--lite") ? "lite" : "full";
+const wavs = args.filter((a) => !a.startsWith("--"));
 
-function wavToFloat32(buf) {
-  const dataAt = buf.indexOf("data") + 8;
-  const pcm = new Int16Array(buf.buffer.slice(buf.byteOffset + dataAt, buf.byteOffset + buf.length - ((buf.length - dataAt) % 2)));
-  return Float32Array.from(pcm, (s) => s / 32768);
-}
+// The SDK caches models as <cacheDir>/<id>@<version>/model.onnx; point that at ours.
+const id = tier === "lite" ? "spliced-clean-lite" : "spliced-clean";
+const cacheDir = await mkdtemp(path.join(tmpdir(), "tilawa-"));
+await mkdir(path.join(cacheDir, `${id}@1-int8`));
+await symlink(path.resolve(`public/tilawa/v1/models/${id}/1-int8/model.onnx`), path.join(cacheDir, `${id}@1-int8`, "model.onnx"));
 
-const session = await createZipformerSession({
-  ort,
-  model: () => readFile(path.join(assetsDir, "zipformer_a0w_ep1_a05.int8.onnx")),
-  corpus: async () => JSON.parse(await readFile(path.join(assetsDir, "zipformer_quran.json"), "utf8")),
-  quran: async () => JSON.parse(await readFile(path.join(assetsDir, "quran.json"), "utf8")),
+const tilawa = await createTilawa({ tier, cacheDir });
+const surah = Number(flag("surah"));
+const session = surah
+  ? tilawa.startMemorization({ surah, fromAyah: Number(flag("from") ?? 1), toAyah: Number(flag("to") ?? flag("from") ?? 1) })
+  : tilawa.startFreeRecitation();
+
+let last = "";
+session.subscribe((e) => {
+  if (e.type === "position" && e.state === "locked" && e.observed[0]) {
+    const { surah, ayah, word } = e.observed[0].word;
+    const at = `${surah}:${ayah}`;
+    if (at !== last) console.log(`${(e.timeMs / 1000).toFixed(1)}s  at ${at} (word ${word})`);
+    last = at;
+  }
+  if (e.type === "checker" && e.state === "confirmed") {
+    const { surah, ayah, word } = e.location;
+    console.log(`${(e.timeMs / 1000).toFixed(1)}s  MISTAKE ${e.errorClass} at ${surah}:${ayah} word ${word}`);
+  }
 });
 
-const log = (msgs) => {
-  for (const m of msgs) {
-    if (m.type === "verse_match") console.log(`verse_match ${m.surah}:${m.ayah} (${m.confidence.toFixed(2)})`);
-    if (m.type === "word_progress") console.log(`  words ${m.surah}:${m.ayah} ${m.matched_indices.length}/${m.total_words}`);
-  }
-};
-
-const CHUNK = 4800;
 for (const wav of wavs) {
-  const pcm = wavToFloat32(await readFile(wav));
-  for (let i = 0; i < pcm.length; i += CHUNK) log(await session.feed(pcm.subarray(i, i + CHUNK)));
+  const { samples, sampleRate } = await readWav(wav);
+  for (let i = 0; i < samples.length; i += 4800) session.pushAudio(samples.subarray(i, i + 4800), sampleRate);
 }
-log(await session.stop());
+await session.end();
+console.log(`${tier} model · ${session.mistakes().length} confirmed mistake(s)`);
+await tilawa.dispose();

@@ -1,13 +1,13 @@
-// Offline Quran data. Arabic words come from the Tilawa phoneme corpus so the
+// Offline Quran data. Arabic words come from the Tilawa reference (ref-v2) so the
 // word indices in `word_progress` events line up exactly with what we render;
 // surah metadata and the English translation come from quran_en.json.
 
 export interface Ayah {
   surah: number;
   ayah: number;
-  /** Words in the current script (see {@link applyScript}); indices match the corpus. */
+  /** Words in the current script (see {@link applyScript}); indices match the reference. */
   words: string[];
-  /** The corpus (Tanzil Uthmani) words, shown with the Amiri font. */
+  /** The reference (Tanzil Uthmani) words, shown with the Amiri font. */
   uthmani: string[];
   translation: string;
 }
@@ -32,13 +32,13 @@ interface RawEnSurah {
   verses: { id: number; text: string; translation: string }[];
 }
 
-interface RawCorpus {
-  surahs: { n: number; ayahs: { n: number; w: [string, string, string][] }[] }[];
+/** The parts of Tilawa's ref-v2.json the reader uses: each ayah's words. */
+interface RawReference {
+  ayahs: { s: number; a: number; w: string[] }[];
 }
 
 export interface QuranData {
   surahs: Surah[];
-  corpus: RawCorpus;
 }
 
 let cached: Promise<QuranData> | null = null;
@@ -51,12 +51,12 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 export function loadQuran(): Promise<QuranData> {
   cached ??= (async () => {
-    const [en, corpus] = await Promise.all([
+    const [en, reference] = await Promise.all([
       fetchJson<RawEnSurah[]>("/data/quran_en.json"),
-      fetchJson<RawCorpus>("/models/zipformer_quran.json"),
+      fetchJson<RawReference>("/tilawa/v1/reference/ref-v2.json"),
     ]);
+    const words = new Map(reference.ayahs.map((a) => [`${a.s}:${a.a}`, a.w]));
     const surahs = en.map((s): Surah => {
-      const corpusAyahs = corpus.surahs[s.id - 1].ayahs;
       return {
         id: s.id,
         name: s.name,
@@ -64,18 +64,18 @@ export function loadQuran(): Promise<QuranData> {
         translation: s.translation,
         type: s.type,
         totalVerses: s.total_verses,
-        ayahs: s.verses.map((v, i) => ({
+        ayahs: s.verses.map((v) => ({
           surah: s.id,
           ayah: v.id,
-          // Fall back to the quran_en text if the corpus ever lacks an ayah.
+          // Fall back to the quran_en text if the reference ever lacks an ayah.
           words: [],
-          uthmani: corpusAyahs[i]?.w.map((w) => w[2]) ?? v.text.split(/\s+/),
+          uthmani: words.get(`${s.id}:${v.id}`) ?? v.text.split(/\s+/),
           translation: v.translation,
         })),
       };
     });
     for (const s of surahs) for (const a of s.ayahs) a.words = a.uthmani;
-    return { surahs, corpus };
+    return { surahs };
   })();
   return cached;
 }
@@ -92,7 +92,7 @@ const scriptCache = new Map<Script, Promise<string[][][]>>();
 
 /**
  * Switch every ayah's `words` to the given script. The script files are word
- * lists aligned to the corpus (scripts/fetch-scripts.mjs), so word indices from
+ * lists aligned to the reference (scripts/fetch-scripts.mjs), so word indices from
  * the recogniser still point at the right word.
  */
 export async function applyScript(data: QuranData, script: Script): Promise<void> {

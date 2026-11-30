@@ -2,9 +2,15 @@
 
 - **Tilawa** (`@tilawa/core`, `public/audio-processor.js`) — MIT, © yazinsai.
   https://github.com/yazinsai/tilawa
-- **Tilawa Zipformer model** (`zipformer_a0w_ep1_a05.int8.onnx`) and **phoneme corpus**
-  (`zipformer_quran.json`) — NPL-1.2, non-commercial share-alike. Downloaded at build
-  time by `scripts/fetch-assets.sh`. See https://github.com/yazinsai/tilawa/blob/main/NOTICE.md
+- **Tilawa models** `spliced-clean@1-int8` and `spliced-clean-lite@1-int8` — CC BY 4.0,
+  "Tilawa (tilawa.dev)". Trained on tlog (Tarteel, CC-BY) and Quranic Universal Ayahs
+  (QUD Technologies, CC-BY); distilled from muaalem (`obadx/muaalem-model-v3_2`, MIT) with
+  the quran-transcript phoneme inventory (MIT); architecture and export from k2-fsa icefall
+  (Apache-2.0). Downloaded at build time by `scripts/fetch-assets.sh` from the `models-v1`
+  release. See https://github.com/yazinsai/tilawa/blob/main/docs/model-card.md and
+  https://github.com/yazinsai/tilawa/blob/main/NOTICE.md
+- **Tilawa Quran reference** `ref-v2` (`@tilawa/core/assets/ref-v2.json`) — Hafs Uthmani text
+  from Tanzil, phonemized with quran-transcript 0.6.4 (MIT).
 - **Quran text and translation** (`public/data/quran_en.json`) — from the `quran-json`
   npm package (Tanzil Uthmani text, Saheeh International translation).
 - **ONNX Runtime Web** — MIT, © Microsoft.

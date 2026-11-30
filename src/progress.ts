@@ -4,7 +4,7 @@
 // The source of truth is a log of recitation sessions plus the last position
 // viewed in each surah; per-surah stats are derived from it on demand.
 import { Preferences } from "@capacitor/preferences";
-import type { CorrectionIssue } from "@tilawa/core";
+import type { CorrectionIssue } from "./correction";
 
 export type SessionMode = "follow" | "live" | "review";
 export type IssueOutcome = "open" | "deferred" | "dismissed" | "corrected";
